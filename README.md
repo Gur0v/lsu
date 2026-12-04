@@ -44,6 +44,8 @@ steam
 
 Steam downloads and updates its own files. Game compatibility tools may require additional Steam runtimes, Proton, or FreeBSD Wine.
 
+For a worked X11 desktop integration example and troubleshooting notes, see [DESKTOP.md](DESKTOP.md).
+
 ## Limitations
 
 Steam's browser sandbox is disabled, and pressure-vessel does not work. Game and controller support, streaming, VR, and anti-cheat are not guaranteed.

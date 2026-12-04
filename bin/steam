@@ -83,10 +83,7 @@ end
 FileUtils.mkdir_p(File.join(ENV.fetch('HOME'), '.steam'))
 steam_launch_lock = File.open(File.join(ENV.fetch('HOME'), '.steam', '.lsu-launch.lock'), File::RDWR | File::CREAT, 0600)
 steam_launch_lock.close_on_exec = true
-unless steam_launch_lock.flock(File::LOCK_EX | File::LOCK_NB)
-  warn 'Steam is already running or starting; leaving its web cache untouched.'
-  exit 1
-end
+have_launch_lock = steam_launch_lock.flock(File::LOCK_EX | File::LOCK_NB)
 
 requirements = check_requirements()
 if !requirements.empty?
@@ -144,11 +141,17 @@ end
 
 require 'json'
 processes = JSON.parse(IO.popen(['ps', '-ww', '-U', Process.uid.to_s, '-o', 'pid,state,command', '--libxo', 'json'], &:read)).fetch('process-information').fetch('process', [])
-if processes.any? { |p| p.fetch('pid').to_i != Process.pid && !p.fetch('state', '').start_with?('Z') && p.fetch('command', '').match?(%r{(?:^|/)(?:steam|steamwebhelper)(?:\s|$)}) }
-  perr 'Steam is already running; leaving its web cache untouched.'
+steam_running = processes.any? { |p| p.fetch('pid').to_i != Process.pid && !p.fetch('state', '').start_with?('Z') && p.fetch('command', '').match?(%r{\A(?:\S*/)?steam(?:\s|$)}) }
+helpers_running = processes.any? { |p| !p.fetch('state', '').start_with?('Z') && p.fetch('command', '').match?(%r{(?:^|/)steamwebhelper(?:\s|$)}) }
+if !have_launch_lock && !steam_running
+  perr 'Steam is already starting; try again shortly.'
   exit 1
 end
-FileUtils.rm_rf(File.join(STEAM_ROOT_PATH, 'config', 'htmlcache'))
+if !steam_running && helpers_running
+  perr 'Steam helpers are still running; leaving the web cache untouched.'
+  exit 1
+end
+FileUtils.rm_rf(File.join(STEAM_ROOT_PATH, 'config', 'htmlcache')) if have_launch_lock && !steam_running
 
 STEAM_RUNTIME_ROOT_PATH = File.join(STEAM_ROOT_PATH, 'ubuntu12_32/steam-runtime')
 
@@ -235,6 +238,12 @@ ENV['SYSTEM_LD_LIBRARY_PATH']               = games_library_path
 ENV['SYSTEM_PATH']                          = bin_path
 
 ENV['PRESSURE_VESSEL_BWRAP'] ||= File.expand_path('../lxbin/lsu-bwrap-stub', __dir__)
+
+if steam_running
+  args = ARGV.empty? ? ['steam://open/main'] : ARGV
+  system([File.join(__dir__, 'lsu-freebsd-to-linux-env')] * 2, File.join(STEAM_ROOT_PATH, 'ubuntu12_32/steam'), *args)
+  exit($?.exitstatus || 1)
+end
 
 # clean up leftover LSU_TMPDIR_PATH mounts, if any
 # (note that we deliberately keep them if there is no cookie)
