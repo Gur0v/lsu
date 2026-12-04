@@ -144,7 +144,7 @@ end
 
 require 'json'
 processes = JSON.parse(IO.popen(['ps', '-ww', '-U', Process.uid.to_s, '-o', 'pid,state,command', '--libxo', 'json'], &:read)).fetch('process-information').fetch('process', [])
-if processes.any? { |p| !p.fetch('state', '').start_with?('Z') && p.fetch('command', '').match?(%r{(?:^|/)(?:steam|steamwebhelper)(?:\s|$)}) }
+if processes.any? { |p| p.fetch('pid').to_i != Process.pid && !p.fetch('state', '').start_with?('Z') && p.fetch('command', '').match?(%r{(?:^|/)(?:steam|steamwebhelper)(?:\s|$)}) }
   perr 'Steam is already running; leaving its web cache untouched.'
   exit 1
 end
